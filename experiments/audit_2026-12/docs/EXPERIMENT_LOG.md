@@ -22,6 +22,13 @@ Code: Amarel `~/medicare-fraud-pm/experiments/audit_2026-12` (copy in `audit_202
 | E9 | Do test periods differ? | `e9_period_test.py` | interactive | bootstrap 0 | Done |
 | E10 | Does peer-relative change remove the COVID drop, or give earlier warning? | `e7_change_check.py` (TEMP_PEER, TEMP_LAG) | 65851419 | as E2 | Done, 17 tasks |
 | E11 | Does the gain from yearly change hold for every exclusion rule? | `e11_by_rule.py` | interactive | bootstrap 0 | Done, no refitting. Gain +0.064 to +0.096, all five intervals above zero; three rules have only 30–63 positives |
+| E12 | Does place of service change the model comparison? (notebook 19 repeated, saving what intervals need) | `e12_place_of_service.py`, `e12_analyze.py` | 65863586, 65863588 | 42 | Done, 105 fits. Every fold AUC equals notebook 19 |
+| E13 | Can exclusions more than 12 months away be predicted? | `e13_early_target.py`, `e13_analyze.py` | 65863587, 65863589 | as E2 | Done, 20 tasks. Base and yearly-change scores equal E2 exactly |
+| E14 | Results by specialty; who are the false positives? | `e14_specialty_fp.py` | 65863638 | bootstrap 0 | Done, no refitting |
+| E15a | How does each of 128 features relate to exclusion within 24 months? | `e15_univariate.py`, `e15_analyze.py`, `e15_shapes.py` | 65863639, 65863641 | bootstrap 0 | Done, 10 years |
+| E15b | What does each feature group add to the model? | `e15_model.py`, `e15_model_analyze.py` | 65863640, 65863642 | as E2 | Done, 14 tasks |
+| E15c | Which features keep their link when taken together? | `e15_match.py`, `e15_adjust.py` | 65864740 | matching 0 | Done, 1,417 matched sets |
+| E16 | Peer-relative change without the peer-rank features (correction to E10) | `e16_peer_change.py`, `e16_analyze.py` | 65865666 | as E2 | Done, 8 tasks |
 
 ### Hypotheses and outcomes
 
@@ -36,13 +43,22 @@ Code: Amarel `~/medicare-fraud-pm/experiments/audit_2026-12` (copy in `audit_202
 | E7 | The change-feature gain is genuine early warning | **Mostly not supported.** Largely gone when the latest year is withheld |
 | E7 | Older models do worse at equal training size | **Not supported** at this precision |
 | E9 | Performance drops during COVID and recovers | **Not supported as stated.** Lower after 2019, with no recovery |
-| E10 | Removing the across-the-board 2020 fall removes the COVID-period drop | **Not supported.** The drop stays |
+| E10 | Removing the across-the-board 2020 fall removes the COVID-period drop | **Not supported.** A drop stays (corrected in E16: −0.047, not −0.067) |
+| E12 | Place of service changes the ranking of models | **Not supported.** Only logistic regression improves (+0.009) and it stays below XGBoost |
+| E13 | Peer-relative change helps for exclusions 13–36 months ahead among providers whose billing had not collapsed | Supported, small: +0.021 [0.009, 0.033] |
+| E13 | Training only on later exclusions gives better early warning | **Not supported.** AUC changes by −0.005 to −0.013; dropping collapsed billing as well is worse |
+| E14 | The model works equally well in every specialty | **Not supported** at the top of the list: 38% recall in internal medicine, 3 of 59 nurse practitioners, 0 of 17 physical therapists |
+| E15 | Size of billing is a strong sign | **Not supported.** Total payments: rank correlation +0.05. It is +0.15 for crime and −0.12 for license loss |
+| E16 | Change relative to peers beats plain change | **Not supported.** +0.002 [−0.003, 0.007] |
 
 ### Design choices fixed before the results
 
 - XGBoost for E2 and E7: 200 trees, depth 4, learning rate 0.05, no rebalancing. This is the best setting from the earlier sweep, which used 2019–2023 folds, so a slight optimism for those test years is possible.
 - E2 test years 2017–2023, three training years ending *H* years before the test year, five provider folds. Providers already excluded by the end of the scored year are dropped.
 - E7 to E11 were added **after** seeing E2, to test its surprising result. They are follow-ups, not pre-planned tests.
+- E13: one main comparison was fixed before the runs (peer-relative change against base, trained on exclusions in months 13–36, among providers whose payments had not fallen by more than half). Everything else in E13 is secondary.
+- E14 and E15 describe the data. They cover the same years as the forward tests, so features must not be picked from them and then reported on those years as unseen.
+- E15c: total payments and mean submitted charge were left out because of overlap (variance inflation 30 and 9). This was decided before seeing any odds ratio.
 
 ### Checks
 
@@ -57,4 +73,15 @@ Code: Amarel `~/medicare-fraud-pm/experiments/audit_2026-12` (copy in `audit_202
 - I first read E2 as "forward training beats same-year training" (+0.052). That was caused by training size (231–506 positives against 64–114). E7 with equal sizes shows no difference.
 - I first judged models tied because their intervals overlapped, which is not a valid test. E1b replaced it.
 - The first E1 run used RBF-SVM at 1:5 and LinearSVC at 1:1. The sweep had chosen 1:1 and 1:5. E1b uses the chosen settings; the others are kept on disk.
+- **Mislabelled result (E7, E10), found and corrected on 24 December 2026.** The script switched on the 13 peer-rank features whenever a set's name contained "PEER". So the set `TEMP_PEER`, reported as "peer-relative change", also held peer rank. E16 proves the cause: with both sets switched on, it reproduces the old scores exactly (largest difference 0.0).
+
+  | Number | Reported before | Peer-relative change alone |
+  |---|---|---|
+  | AUC, 24-month window | 0.847 (+0.089) | 0.835 (+0.077 [0.062, 0.093]) |
+  | Recall in top 1% | 23.1% | 22.1% |
+  | Gain at 25–36 months | +0.033 | +0.027 [0.013, 0.042] |
+  | 2020–2021 against 2017–2019 | −0.067 | −0.047 [−0.087, −0.008] |
+
+  The plain yearly change, stress tests and full model were not affected. The old scores and script are kept as they were. The paper and draft pushed on 24 December (commits up to 5e96187) contain the old numbers.
+- E15c: the first run started before all matched files were visible. The second did not converge, because the flag for a previous year is constant when only stable providers are kept. The third run is the one reported.
 - An early smoke test of all features (AUC 0.87) ran on a sample enriched with excluded providers. It is not a result.

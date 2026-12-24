@@ -1,0 +1,13 @@
+"""E15c, part 1: matched sets for the adjusted feature analysis, one billing year per run. Descriptive; nothing here selects features for a test.
+Case = first exclusion within 24 months. Controls = 100 providers of the same specialty and year, drawn at random (all, if fewer).
+Every feature is stored as its mid-rank share (0-1) among providers of the same specialty and year; missing stays missing. usage: e15_match.py YEAR"""
+import sys, time, duckdb
+from features import *
+T = int(sys.argv[1]); o = RES / "e15"; t0 = time.time(); first, rule = events(); D, G = build([T], first); F = ["yoy_P_Tot_Mdcr_Pymt_Amt", "yoy_P_Tot_HCPCS_Cds", "yoy_pymt_per_bene", "yoy_chrg_to_alowd", "P_Tot_Mdcr_Pymt_Amt", "P_Tot_Benes", "P_Tot_HCPCS_Cds", "pymt_per_bene", "P_Bene_Avg_Age", "P_Bene_Avg_Risk_Scre", "beneday_per_bene", "srvc_per_beneday", "chrg_to_alowd", "fac_srvc_share", "visit_share", "hhi_pymt", "drug_line_share", "Avg_Sbmtd_Chrg_mean", "Avg_Mdcr_Pymt_Amt_mean"]
+if T >= 2019:
+    n = f"Medicare_Physician_Other_Practitioners_by_Provider_{T}"; f = DATA / "raw/part_b" / n / (n + ".csv"); h = ["Bene_CC_PH_Diabetes_V2_Pct", "Bene_CC_BH_Anxiety_V1_Pct", "Bene_CC_PH_Cancer6_V2_Pct", "Bene_CC_PH_Arthritis_V2_Pct", "Bene_CC_PH_COPD_V2_Pct"]
+    c = duckdb.connect(); c.execute("SET threads=4"); c = c.execute(f"SELECT lpad(trim(Rndrng_NPI),10,'0') npi, {', '.join(f'TRY_CAST({x} AS DOUBLE) {x}' for x in h)} FROM read_csv('{f}', header=true, all_varchar=true)").df().drop_duplicates("npi").set_index("npi"); D = pd.concat([D, c.reindex(D.npi).reset_index(drop=True).astype("float32")], axis=1); F = F + h
+y = within(D, 2); D = D[D.ptype.isin(D.ptype[y].unique())].reset_index(drop=True); y = within(D, 2); X = D[F].replace([np.inf, -np.inf], np.nan); g = X.groupby(D.ptype); R = (g.rank() - .5) / g.transform("count"); R = R.astype("float32"); rng = np.random.default_rng(T); out = []; ix = {k: v[~y[v]] for k, v in D.groupby("ptype").indices.items()}
+for s, i in enumerate(np.flatnonzero(y)):
+    v = ix[D.ptype[i]]; j = np.r_[i, rng.choice(v, min(100, len(v)), replace=False)]; q = R.loc[j].reset_index(drop=True); q["has_prev"] = D.has_prev[j].to_numpy(); q["fell"] = D.fell[j].to_numpy(); q["npi"] = D.npi[j].to_numpy(); q["case"] = np.arange(len(j)) == 0; q["set"] = f"{T}_{s}"; q["year"] = T; q["months"] = (D.fx[i] - D.eoy[i]).days / 30.44; q["rule"] = rule[D.npi[i]]; out.append(q)
+Q = pd.concat(out, ignore_index=True); Q.to_parquet(o / f"matched_{T}.parquet", index=False); print(f"FINISHED OK {T} sets {Q['set'].nunique()} rows {len(Q)} smallest set {Q.groupby('set').size().min()} {time.time()-t0:.0f}s")
