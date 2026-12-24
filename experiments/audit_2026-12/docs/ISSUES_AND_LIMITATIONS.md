@@ -10,6 +10,7 @@ Last updated: 24 December 2026. "Checked" means tested on the data in the Decemb
 | 2 | LightGBM scored AUC 0.44–0.56 without rebalancing | Checked, cause found. At a 0.047% fraud rate the default leaf limit lets single leaves reach extreme values. `min_child_weight=1` or `max_delta_step=1` fixes it. It is a settings problem, not a finding about LightGBM |
 | 3 | Earlier note: "providers excluded within a year are hardest to detect (AUC 0.58)" | Not supported on current labels. Exclusions one year ahead score 0.81, the best of any lead time. The old figure came from labels that included wrong name matches |
 | 4 | Earlier statement: "14 of 17 models score 0.758–0.780" | Miscounted; it is 13 of 17 |
+| 4a | "Peer-relative change" in E7 and E10 also contained the 13 peer-rank features | Checked, cause proven. By itself it gives +0.077, not +0.089. Corrected in the documents on 24 December, also on GitHub (commit 44d6105) |
 
 ## Open: affects how results are read
 
@@ -32,6 +33,10 @@ Last updated: 24 December 2026. "Checked" means tested on the data in the Decemb
 - Gender and the 2013–2016 chronic-condition columns used by the paper are no longer published by CMS.
 - CMS releases billing data well after the billing year. The prospective design assumes data are available at year end, so real-world lead time is shorter than shown.
 - Virtual care is measured only through codes that are virtual by definition. Ordinary visits delivered by video carry a modifier that is not in the public file, so telehealth is undercounted.
+- Results by specialty rest on few cases: only internal medicine and family practice have more than 100 positives in seven years.
+- The feature analysis shows associations. They reflect who gets caught as well as who breaks the rules.
+- Our drop in performance after 2019 is not seen in two other public forward-in-time projects (see `LITERATURE.md`). Treat it as specific to this design until explained.
+- Scores are not probabilities. In the top 0.1% the full model predicts about three times too many exclusions.
 - Only 80–142 newly excluded providers per test year. Differences between single years or periods are therefore imprecise.
 
 ## Not covered by this audit
