@@ -21,6 +21,7 @@ Code: Amarel `~/medicare-fraud-pm/experiments/audit_2026-12` (copy in `audit_202
 | E8 | Is the gain early warning or a trace of enforcement? | `e8_change_desc.py` | interactive | bootstrap 0 | Done |
 | E9 | Do test periods differ? | `e9_period_test.py` | interactive | bootstrap 0 | Done |
 | E10 | Does peer-relative change remove the COVID drop, or give earlier warning? | `e7_change_check.py` (TEMP_PEER, TEMP_LAG) | 65851419 | as E2 | Done, 17 tasks |
+| E11 | Does the gain from yearly change hold for every exclusion rule? | `e11_by_rule.py` | interactive | bootstrap 0 | Done, no refitting. Gain +0.064 to +0.096, all five intervals above zero; three rules have only 30–63 positives |
 
 ### Hypotheses and outcomes
 
