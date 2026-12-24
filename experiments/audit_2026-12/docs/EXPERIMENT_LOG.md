@@ -42,7 +42,7 @@ Code: Amarel `~/medicare-fraud-pm/experiments/audit_2026-12` (copy in `audit_202
 
 - XGBoost for E2 and E7: 200 trees, depth 4, learning rate 0.05, no rebalancing. This is the best setting from the earlier sweep, which used 2019–2023 folds, so a slight optimism for those test years is possible.
 - E2 test years 2017–2023, three training years ending *H* years before the test year, five provider folds. Providers already excluded by the end of the scored year are dropped.
-- E7 to E10 were added **after** seeing E2, to test its surprising result. They are follow-ups, not pre-planned tests.
+- E7 to E11 were added **after** seeing E2, to test its surprising result. They are follow-ups, not pre-planned tests.
 
 ### Checks
 
