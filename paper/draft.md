@@ -33,11 +33,11 @@ We use "later excluded" rather than "fraudulent". A provider not on the LEIE is 
 
 **Medicare fraud benchmarks.** Bauder and Khoshgoftaar [2] mapped LEIE labels to Part B data and compared class distributions, with a best AUC of 0.873. Herland et al. [3] studied class rarity on Medicare data and compared a hold-out set with cross-validation. Johnson and Khoshgoftaar [1] showed that data preparation matters: enriching aggregated billing features with provider summaries gave AUC 0.954 for XGBoost, using folds grouped by provider.
 
-**Time.** Leevy et al. [4] trained on different groupings of 2013–2015 and tested on 2016 for Part D, equipment and combined data. The largest training set was not among the best choices, which suggested that older data may be outdated. Simpson et al. [5] trained on exclusion cohorts up to 2018 and tested on 2019, using 472 excluded physicians and matched controls. They note that matching does not reflect the population rate and is likely to inflate predictions.
+**Time.** Leevy et al. [4] trained on different groupings of 2013–2015 and tested on 2016 for Part D, equipment and combined data. The largest training set was not among the best choices, which suggested that older data may be outdated. Simpson et al. [5] trained on exclusion cohorts up to 2018 and tested on 2019, using 472 excluded physicians and matched controls. They note that matching does not reflect the population rate and is likely to inflate predictions. Three public projects from late 2026, none peer reviewed, also test forward in time on Part B with exclusion labels [15–17]. They report AUC of 0.74 to 0.84. In these tests, earlier years of a scored provider can be in the training data.
 
 **Leakage and realistic evaluation.** Kapoor and Narayanan [6] found leakage across 17 fields, sometimes with wildly optimistic conclusions. A recent preprint by Hasan [7] applies leakage controls to 2019 Part B data with later exclusions as labels and reports AUC of 0.749–0.778. It uses one billing year, sampled controls and random folds.
 
-Our design combines the full provider population, a forward split, unseen providers, equal follow-up and billing years on both sides of COVID-19.
+Our design combines a matched-label replication, a forward split with unseen providers, equal follow-up, and billing change split by time to exclusion.
 
 ## 3. Data and labels
 
@@ -207,10 +207,10 @@ We found no measurable loss from older training data. With equal-sized training 
 | Service mix | +0.024 (0.013–0.036) | 11.7% | 0.0008 | 0.31% |
 | Peer rank | +0.020 (0.008–0.031) | 10.4% | 0.0007 | 0.36% |
 | Yearly change | +0.075 (0.061–0.091) | 22.6% | 0.0017 | 0.77% |
-| Peer-relative change | +0.089 (0.073–0.105) | 23.1% | n/a | n/a |
+| Peer-relative change | +0.077 (0.062–0.093) | 22.1% | n/a | n/a |
 | Mix, rank and yearly change | +0.092 (0.076–0.109) | 23.7% | 0.0021 | 0.77% |
 
-AUC and recall come from the provider-separated models. PR-AUC and precision come from one model per year that scores all providers, as an agency would, and were not run for peer-relative change. A random ranking would score about 0.0001 on both.
+AUC and recall come from the provider-separated models. PR-AUC and precision come from one model per year that scores all providers, as an agency would, and were not run for peer-relative change. A random ranking would score about 0.0001 on both. Peer-relative change is no better than plain yearly change (+0.002; −0.003 to 0.007).
 
 These two metrics are unstable with 80–142 positives a year. We report the median PR-AUC because in 2021 the base model placed two excluded providers at the very top, which alone lifted that year's PR-AUC to 0.0177. For yearly change, 2017 supplies 23 of the 54 hits in the seven top-1,000 lists.
 
@@ -235,7 +235,7 @@ The AUC gains use the 36-month window.
 
 - Withholding the latest year's change reduces the gain to +0.012 (0.002–0.021). Recall in the top 1% no longer clearly improves.
 - Hiding decreases leaves about half of the AUC gain, +0.040 (0.028–0.053), but only about a fifth of the recall gain.
-- Some earlier signal remains. For exclusions 25–36 months ahead, peer-relative change adds +0.033 (0.017–0.050).
+- Some earlier signal remains. For exclusions 25–36 months ahead, peer-relative change adds +0.027 (0.013–0.042).
 
 One reading is that billing collapses once a case is under way, through arrest, payment suspension or the provider winding down. Exclusion dates alone cannot confirm this.
 
@@ -248,7 +248,7 @@ The median provider's payments fell by 14% in 2020 and rose by 13% in 2021. In 2
 | 2020–2021 | −0.033 (−0.081 to 0.015) | −0.060 (−0.101 to −0.021) |
 | 2022–2023 | −0.043 (−0.085 to −0.001) | −0.053 (−0.090 to −0.017) |
 
-Performance is lower after 2019 and does not recover in 2022–2023. The general fall in billing is not the cause: peer-relative change cancels it, yet the drop in 2020–2021 remains (−0.067; −0.109 to −0.027). With a 36-month window the differences are smaller, and most intervals include zero. These comparisons are exploratory. They do not show that COVID-19 caused the change.
+Performance is lower after 2019 and does not recover in 2022–2023. The general fall in billing is not the cause: peer-relative change cancels it, yet a drop in 2020–2021 remains (−0.047; −0.087 to −0.008). With a 36-month window the differences are smaller, and most intervals include zero. These comparisons are exploratory. They do not show that COVID-19 caused the change. Two other forward projects [15,16] do not show such a drop, so it may depend on our labels and design.
 
 ## 6. Discussion
 
@@ -292,3 +292,6 @@ CMS billing files [8] and the LEIE [9] are public. Code for the replication on m
 12. Gorishniy Y, Kotelnikov A, Babenko A. TabM: advancing tabular deep learning with parameter-efficient ensembling. arXiv:2410.24210; 2024. https://arxiv.org/abs/2410.24210
 13. Saito T, Rehmsmeier M. The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets. *PLOS ONE*. 2015;10(3):e0118432. https://doi.org/10.1371/journal.pone.0118432
 14. Ke G, Meng Q, Finley T, et al. LightGBM: a highly efficient gradient boosting decision tree. *Advances in Neural Information Processing Systems*. 2017;30. https://papers.nips.cc/paper_files/paper/2017/hash/6449f44a102fde848669bdd9eb6b76fa-Abstract.html
+15. Guettler B. argus. GitHub repository; 2026. https://github.com/benyahuta/argus
+16. Ullah Z, Khan W. Do sequence and attention deep learning models help detect confirmed Medicare provider fraud? A leakage-controlled benchmark on exclusion-list labels. Manuscript, code and results. GitHub repository; 2026. https://github.com/ziaongit/leie-dl-fraud-benchmark
+17. fraud-detection. GitHub repository of user chingkheinganba231005; 2026. https://github.com/chingkheinganba231005/fraud-detection

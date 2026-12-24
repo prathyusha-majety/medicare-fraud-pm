@@ -51,11 +51,11 @@ We write ``later excluded'' rather than ``fraudulent.'' A provider who is not on
 \section{Related Work}
 \textit{Benchmarks.} Herland et al. \cite{herland2018} linked LEIE labels to three public Medicare programs. Bauder and Khoshgoftaar \cite{bauder2018} compared class distributions on Part B and reported a best AUC of 0.873. Herland et al. \cite{herland2019} studied class rarity and compared a hold-out set with cross-validation. Johnson and Khoshgoftaar \cite{johnson2023} showed that data preparation matters: enriching aggregated billing features with provider summaries gave AUC 0.954 with XGBoost, using folds grouped by provider.
 
-\textit{Time.} Leevy et al. \cite{leevy2020} trained on groupings of 2013--2015 data and tested on 2016 for Part D, equipment, and combined data. The largest training set was not among the best choices, which suggested that older data may be outdated. Simpson et al. \cite{simpson2023} trained on exclusion cohorts up to 2018 and tested on 2019, using 472 excluded physicians and matched controls. They note that matching does not reflect the population rate and is apt to inflate predictions.
+\textit{Time.} Leevy et al. \cite{leevy2020} trained on groupings of 2013--2015 data and tested on 2016 for Part D, equipment, and combined data. The largest training set was not among the best choices, which suggested that older data may be outdated. Simpson et al. \cite{simpson2023} trained on exclusion cohorts up to 2018 and tested on 2019, using 472 excluded physicians and matched controls. They note that matching does not reflect the population rate and is apt to inflate predictions. Three public projects from late 2026, none peer reviewed, also test forward in time on Part B with exclusion labels \cite{argus2026,ullah2026,fdgit2026}. They report AUC of 0.74 to 0.84. In these tests, earlier years of a scored provider can be in the training data.
 
 \textit{Leakage.} Kapoor and Narayanan \cite{kapoor2023} found leakage in 17 scientific fields, in some cases with wildly optimistic conclusions. A recent preprint by Hasan \cite{hasan2026} applies leakage controls to 2019 Part B data and reports AUC of 0.749--0.778, using one billing year, sampled controls, and random folds.
 
-Our design combines the full provider population, a forward split, unseen providers, equal follow-up, and billing years on both sides of COVID-19.
+Our design combines a matched-label replication, a forward split with unseen providers, equal follow-up, and billing change split by time to exclusion.
 
 \section{Data and Labels}
 \subsection{Billing Data}
@@ -191,7 +191,7 @@ Base & 0.758 & & 10.6\% & 0.0007 & 0.20\% \\
 Base + service mix & 0.783 & $+$0.024 \ci{0.013}{0.036} & 11.7\% & 0.0008 & 0.31\% \\
 Base + peer rank & 0.778 & $+$0.020 \ci{0.008}{0.031} & 10.4\% & 0.0007 & 0.36\% \\
 Base + yearly change & 0.834 & $+$0.075 \ci{0.061}{0.091} & 22.6\% & 0.0017 & 0.77\% \\
-Base + peer-relative change & 0.847 & $+$0.089 \ci{0.073}{0.105} & 23.1\% & -- & -- \\
+Base + peer-relative change & 0.835 & $+$0.077 \ci{0.062}{0.093} & 22.1\% & -- & -- \\
 Base + mix, rank, and yearly change & 0.850 & $+$0.092 \ci{0.076}{0.109} & 23.7\% & 0.0021 & 0.77\% \\
 \bottomrule
 \multicolumn{6}{p{0.86\textwidth}}{\footnotesize AUC and recall come from the provider-separated models. PR-AUC and precision come from one model per year that scores all providers; they were not run for peer-relative change. A random ranking scores about 0.0001 on both.}
@@ -206,17 +206,17 @@ Base + mix, rank, and yearly change & 0.850 & $+$0.092 \ci{0.076}{0.109} & 23.7\
 \end{figure*}
 
 \subsection{Added Features}
-The two change sets give the largest single gains and double recall in the top 1\% (Table~\ref{tab:features}). PR-AUC and precision are unstable with 80 to 142 positives a year. We report the median PR-AUC because in 2021 the base model placed two excluded providers at the very top, which alone lifted that year's value to 0.0177. For yearly change, 2017 supplies 23 of the 54 hits in the seven top-1,000 lists. Filling withheld values with zero instead of leaving them missing changed AUC by $-$0.002 \ci{$-$0.008}{0.003}.
+The two change sets give the largest single gains and double recall in the top 1\% (Table~\ref{tab:features}). Measuring change relative to peers is no better than plain yearly change ($+$0.002 \ci{$-$0.003}{0.007}). PR-AUC and precision are unstable with 80 to 142 positives a year. We report the median PR-AUC because in 2021 the base model placed two excluded providers at the very top, which alone lifted that year's value to 0.0177. For yearly change, 2017 supplies 23 of the 54 hits in the seven top-1,000 lists. Filling withheld values with zero instead of leaving them missing changed AUC by $-$0.002 \ci{$-$0.008}{0.003}.
 
 \subsection{Is Billing Change an Early Warning?}
 Mostly not. Payments had fallen by more than half for 55\% of providers excluded within 12 months, 33\% at 13--24 months, and 19\% at 25--36 months, against 7\% of providers not listed (Fig.~\ref{fig:lead}a). The AUC gain shrinks in step: $+$0.105 \ci{0.072}{0.138}, $+$0.063 \ci{0.044}{0.083}, and $+$0.025 \ci{0.011}{0.040} (Fig.~\ref{fig:lead}b).
 
-Withholding the latest year's change reduces the overall gain from $+$0.075 to $+$0.012 \ci{0.002}{0.021}, and recall in the top 1\% no longer clearly improves. Hiding decreases leaves about half of the AUC gain, $+$0.040 \ci{0.028}{0.053}, but only about a fifth of the recall gain. Some earlier signal remains: for exclusions 25--36 months ahead, peer-relative change adds $+$0.033 \ci{0.017}{0.050}.
+Withholding the latest year's change reduces the overall gain from $+$0.075 to $+$0.012 \ci{0.002}{0.021}, and recall in the top 1\% no longer clearly improves. Hiding decreases leaves about half of the AUC gain, $+$0.040 \ci{0.028}{0.053}, but only about a fifth of the recall gain. Some earlier signal remains: for exclusions 25--36 months ahead, peer-relative change adds $+$0.027 \ci{0.013}{0.042}.
 
 One reading is that billing collapses once a case is under way, through arrest, payment suspension, or the provider winding down. Exclusion dates alone cannot confirm this.
 
 \subsection{Before, During, and After COVID-19}
-The median provider's payments fell by 14\% in 2020 and rose by 13\% in 2021. In 2014--2019 they moved by less than 3\% a year. Forward performance is lower after 2019 and does not recover in 2022--2023 (Table~\ref{tab:covid}). The general fall in billing is not the cause: peer-relative change cancels it, yet the drop in 2020--2021 remains ($-$0.067 \ci{$-$0.109}{$-$0.027}). With a 36-month window the differences are smaller, and most intervals include zero. These comparisons are exploratory and do not show that COVID-19 caused the change.
+The median provider's payments fell by 14\% in 2020 and rose by 13\% in 2021. In 2014--2019 they moved by less than 3\% a year. Forward performance is lower after 2019 and does not recover in 2022--2023 (Table~\ref{tab:covid}). The general fall in billing is not the cause: peer-relative change cancels it, yet a drop in 2020--2021 remains ($-$0.047 \ci{$-$0.087}{$-$0.008}). With a 36-month window the differences are smaller, and most intervals include zero. These comparisons are exploratory and do not show that COVID-19 caused the change. Two other forward projects \cite{argus2026,ullah2026} do not show such a drop, so it may depend on our labels and design.
 
 \begin{table}[t]
 \caption{Change in Forward AUC Relative to 2017--2019}
