@@ -1,0 +1,252 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[T1]{fontenc} % keeps Times in every LaTeX engine
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xurl}
+\usepackage{balance}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+\newcommand{\ci}[2]{[#1, #2]}
+\hyphenation{Khosh-go-ftaar Med-i-care}
+
+\begin{document}
+
+\title{Predicting Medicare Exclusions Forward in Time: A Replication and Evaluation Across COVID-19}
+
+% Add co-authors here. The IEEE template expects an email address for each author.
+\author{\IEEEauthorblockN{Prathyusha Majety}
+\IEEEauthorblockA{\textit{Department of Computer Science} \\
+\textit{Rutgers University--Camden}\\
+Camden, NJ, USA}}
+
+\maketitle
+
+\begin{abstract}
+Studies of Medicare provider fraud often report high accuracy under cross-validation. We ask how much of it survives a test that resembles real use. We first replicate a recent benchmark on Medicare Part B for 2013--2019. After we match its label counts to within one row, its provider-summary result replicates (AUC 0.809 against 0.831), but its aggregated-feature result does not (0.762 against 0.939). None of the explanations we tested closes the gap. We then score about 1.1 million providers a year for 2017--2023, using only exclusions known at the time and only providers not seen in training. A baseline model reaches AUC 0.758 for exclusion within 24 months. On the same 2019--2023 cases, standard cross-validation gives 0.807 and the forward test 0.755. Adding year-over-year billing change raises AUC to 0.834 and doubles recall in the top 1\% of providers from 10.6\% to 22.6\%. Most of this gain is not early warning: 55\% of providers excluded within 12 months had already lost more than half of their payments. Performance is lower after 2019 and does not recover by 2023, but we cannot attribute this to COVID-19. Even the best model finds about one later-excluded provider per 400 flagged. Such scores may help to prioritize reviews but cannot support action against a provider.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Medicare, healthcare fraud, class imbalance, temporal validation, data leakage, reproducibility, COVID-19
+\end{IEEEkeywords}
+
+\section{Introduction}
+Medicare publishes yearly billing summaries for Part B providers. The Office of Inspector General (OIG) publishes the List of Excluded Individuals and Entities (LEIE). Linking the two gives a public benchmark for provider risk models, and a line of work has used it \cite{johnson2023,herland2018,bauder2018,herland2019}.
+
+Three features of these data make evaluation difficult. First, labels arrive late: a provider may be excluded years after the billing in question, so most future exclusions are unknown when a model is used. Second, providers repeat across years, so random row splits place the same provider in training and test data. Third, positives are very rare: about 1 in 10,000 providers is excluded in the 24 months after a given billing year. Cross-validation that ignores the first point answers a different question from the one an agency faces, which is whom to review now, given what is known now.
+
+This paper makes four contributions:
+\begin{itemize}
+\item a replication of a recent benchmark \cite{johnson2023} with matched labels, including where it fails;
+\item a full-population evaluation that is forward in time, separates providers, uses only labels known at the time, and gives every test year the same follow-up;
+\item evidence that the strongest added signal, year-over-year billing change, mainly reflects billing that has already collapsed; and
+\item a comparison of performance before, during, and after the main COVID-19 years.
+\end{itemize}
+
+We write ``later excluded'' rather than ``fraudulent.'' A provider who is not on the LEIE is not thereby legitimate.
+
+\section{Related Work}
+\textit{Benchmarks.} Herland et al. \cite{herland2018} linked LEIE labels to three public Medicare programs. Bauder and Khoshgoftaar \cite{bauder2018} compared class distributions on Part B and reported a best AUC of 0.873. Herland et al. \cite{herland2019} studied class rarity and compared a hold-out set with cross-validation. Johnson and Khoshgoftaar \cite{johnson2023} showed that data preparation matters: enriching aggregated billing features with provider summaries gave AUC 0.954 with XGBoost, using folds grouped by provider.
+
+\textit{Time.} Leevy et al. \cite{leevy2020} trained on groupings of 2013--2015 data and tested on 2016 for Part D, equipment, and combined data. The largest training set was not among the best choices, which suggested that older data may be outdated. Simpson et al. \cite{simpson2023} trained on exclusion cohorts up to 2018 and tested on 2019, using 472 excluded physicians and matched controls. They note that matching does not reflect the population rate and is apt to inflate predictions.
+
+\textit{Leakage.} Kapoor and Narayanan \cite{kapoor2023} found leakage in 17 scientific fields, in some cases with wildly optimistic conclusions. A recent preprint by Hasan \cite{hasan2026} applies leakage controls to 2019 Part B data and reports AUC of 0.749--0.778, using one billing year, sampled controls, and random folds.
+
+Our design combines the full provider population, a forward split, unseen providers, equal follow-up, and billing years on both sides of COVID-19.
+
+\section{Data and Labels}
+\subsection{Billing Data}
+We use the CMS Medicare Physician and Other Practitioners files, by Provider and Service and by Provider, for 2013--2023 \cite{cms}. Each row summarizes a provider's year, not individual claims. CMS withholds service lines with 10 or fewer patients. We build three data sets:
+\begin{itemize}
+\item \textit{Replication}, 2013--2019: 8,671,719 rows, one per provider, year, specialty, and place of service. The benchmark reports 8,669,497 rows. Its text does not list place of service as a grouping key, but without it we obtain only 7,004,514 rows.
+\item \textit{Model comparison}, 2019--2023: 5,626,423 provider-years from 1,493,778 providers.
+\item \textit{Forward panel}, 2013--2023: 0.91 to 1.18 million providers a year.
+\end{itemize}
+
+Features follow \cite{johnson2023}. The 30 \textit{Aggregated} features are the minimum, maximum, median, mean, sum, and standard deviation of five service-level measures. The 31 \textit{Summary by Provider} features are yearly totals, drug and medical subtotals, patient age, sex, and dual-eligibility counts, and mean risk score. Provider specialty is one-hot encoded, together with place of service (replication) or entity type (other data sets). The model comparison adds 25 chronic-condition percentages that are not available in the same form for all years.
+
+\subsection{Exclusion Labels}
+We keep the seven fraud-related LEIE rules used in \cite{johnson2023}: sections 1128(a)(1), (a)(2), (a)(3), (b)(4), (b)(7), (c)(3)(G)(i), and (c)(3)(G)(ii) \cite{oig}. The LEIE lists only current exclusions, so we combine archived lists, monthly supplements, and current lists to recover providers who were later reinstated. We match on National Provider Identifier only.
+
+The \textit{benchmark label} follows \cite{johnson2023}: a billing year is positive if it is earlier than the last year of exclusion. The \textit{forward label} is positive if the first exclusion falls within $H=24$ months after December 31 of the billing year; $H=36$ is used as a check. For the forward label, providers already excluded by the end of the billing year are removed.
+
+\section{Methods}
+\subsection{Replication}
+We follow the published protocol: five folds grouped by provider and repeated six times, XGBoost \cite{chen2016} with depth 4, and Random Forest with depth 16. We rebuild the label counts at list cut-offs six months apart and compare them with the published counts. We then test four possible explanations for any remaining gap: label cut-off, tree depth, ordinary row-level folds, and billing year as a feature.
+
+\subsection{Model Comparison}
+We compare 17 models on 2019--2023 with provider-grouped folds: gradient boosting, tree ensembles, linear models, support vector machines, neural networks including FT-Transformer \cite{gorishniy2021} and TabM \cite{gorishniy2024}, and Isolation Forest. Settings were selected on validation folds that also serve as test folds in other rotations, so these results are exploratory.
+
+\subsection{Forward Evaluation}
+For each billing year $t$ from 2017 to 2023, we train on billing years $t-4$ to $t-2$, whose 24-month windows close by the end of $t$. Providers are split into five folds, and each provider is scored by a model that never saw that provider in any year. We test on year $t$ against exclusions in the following 24 months. A variant, \textit{all known labels}, trains on the same years but counts every exclusion known by the end of $t$.
+
+The model is XGBoost with 200 trees, depth 4, and learning rate 0.05, fixed before the forward tests. It was chosen in the 2019--2023 comparison, so slight optimism for those years is possible. Withheld values are kept missing. We add four feature sets to the base features: \textit{service mix} (facility share, payment concentration, visit level, virtual-care and COVID-related shares, drug share, charge-to-allowed ratio); \textit{peer rank} (percentile within specialty and year for 13 measures); \textit{yearly change} (change in log payments, services, patients, billing codes, and three ratios from the previous year); and \textit{peer-relative change} (yearly change minus the median change for the same specialty and year).
+
+The forward results led us to add stress tests that were not planned in advance: withholding the latest year's change, hiding all decreases, splitting results by months to exclusion, and training on equal-sized sets of different ages.
+
+\subsection{Metrics and Uncertainty}
+We report AUC within billing year, precision--recall AUC (PR-AUC), precision in the top 1,000, and recall in the top 1\% of providers. PR-AUC is informative when positives are rare \cite{saito2015}. Brackets are 95\% percentile intervals from resampling excluded providers. They reflect test sampling, not variation from retraining. Model differences use paired resampling with Holm correction.
+
+\section{Results}
+\subsection{Replication}
+The published label counts match a list that runs to about the start of 2021, not 2019 (Table~\ref{tab:labels}). This is agreement on counts and does not show which lists were used.
+
+\begin{table}[t]
+\caption{Label Counts by Exclusion List Cut-off}
+\label{tab:labels}
+\centering
+\begin{tabular}{lrr}
+\toprule
+List cut-off & Providers listed & Positive rows, 2013--2019 \\
+\midrule
+January 2019 & 4,304 & 2,392 \\
+January 2020 & 4,673 & 3,138 \\
+January 2021 & 5,090 & 3,953 \\
+January 2023 & 5,886 & 6,103 \\
+\midrule
+Published \cite{johnson2023} & 5,046 & 3,954 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With labels matched, Summary by Provider replicates to within about 0.02 with both models (Table~\ref{tab:repl}). Data sets that include the Aggregated features do not. The January 2019 cut-off gives 0.803 on Aggregated-Enriched data, against 0.805 with matched labels. Adding billing year as a feature gives 0.837. Ordinary folds, in which a provider can appear in both training and test data, raise AUC with tree depth but reach only 0.914 (Fig.~\ref{fig:folds}). CMS no longer publishes provider gender or the older chronic-condition columns, so an exact rebuild is not possible.
+
+\begin{table}[t]
+\caption{Replication AUC, 2013--2019, Mean of 30 Runs}
+\label{tab:repl}
+\centering
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{llccc}
+\toprule
+Data & Model & Ours & Published & Diff. \\
+\midrule
+Summary by Provider & XGBoost & 0.809 & 0.831 & $-$0.022 \\
+ & Random Forest & 0.807 & 0.794 & $+$0.013 \\
+Aggregated & XGBoost & 0.762 & 0.939 & $-$0.177 \\
+ & Random Forest & 0.747 & 0.825 & $-$0.078 \\
+Aggregated-Enriched & XGBoost & 0.805 & 0.954 & $-$0.149 \\
+ & Random Forest & 0.803 & 0.872 & $-$0.069 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{folds_depth.pdf}
+\caption{XGBoost AUC by fold type and tree depth, Aggregated-Enriched data, 2013--2019. Bars show one standard deviation over five folds.}
+\label{fig:folds}
+\end{figure}
+
+\subsection{Model Comparison}
+XGBoost has the highest AUC, 0.780 \ci{0.765}{0.796}. Eight models cannot be separated from it after correction: LightGBM, Extra Trees, CatBoost, FT-Transformer, Rotation Forest, TabM, Balanced Random Forest, and a support vector machine with a radial kernel. The other eight are lower. Table~\ref{tab:models} shows a selection.
+
+Specialty carries much of the signal: XGBoost falls from 0.780 to 0.708 when providers are compared only within their specialty. The exclusion rule also matters. AUC is 0.832 for program-related crime, (a)(1), and 0.735 for license loss, (b)(4), which makes up 47\% of positive rows. Default settings can mislead: LightGBM \cite{ke2017} without rebalancing scored 0.560, and a minimum child weight of 1 raised it to 0.773, because the default allowed extreme leaf values at this level of imbalance.
+
+\begin{table}[t]
+\caption{Selected Models, 2019--2023, Provider-Grouped Folds}
+\label{tab:models}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccc}
+\toprule
+ & & Difference & AUC within & Recall, \\
+Model & AUC & from XGBoost & specialty & top 1\% \\
+\midrule
+XGBoost & 0.780 & & 0.708 & 0.150 \\
+LightGBM & 0.778 & $-$0.002 \ci{$-$0.008}{0.004} & 0.704 & 0.141 \\
+CatBoost & 0.775 & $-$0.006 \ci{$-$0.012}{0.000} & 0.706 & 0.142 \\
+FT-Transformer & 0.772 & $-$0.009 \ci{$-$0.017}{0.000} & 0.685 & 0.144 \\
+Random Forest & 0.763 & $-$0.017 \ci{$-$0.027}{$-$0.007} & 0.706 & 0.130 \\
+Logistic regr. & 0.761 & $-$0.020 \ci{$-$0.031}{$-$0.008} & 0.667 & 0.121 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Forward Evaluation}
+The seven test years contain 801 positive provider-years from 593 providers. A baseline that knows only the provider's specialty reaches 0.695 \ci{0.674}{0.716}. XGBoost with base features reaches 0.758 \ci{0.740}{0.778} with 24-month labels and 0.771 \ci{0.753}{0.790} with all known labels (Fig.~\ref{fig:forward}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{forward_by_year.pdf}
+\caption{Forward AUC by billing year. The number of positives is in parentheses.}
+\label{fig:forward}
+\end{figure}
+
+For the 537 positives from 2019--2023, standard cross-validation gives 0.807. The forward design gives 0.755, lower by 0.053 \ci{0.032}{0.073}, or by 0.039 \ci{0.019}{0.059} with all known labels. Part of this gap comes from fewer training positives and 25 fewer features, not from time alone.
+
+We found no measurable loss from older training data. With equal-sized training sets, a model trained two years earlier matched one trained on the same year ($+$0.012 \ci{$-$0.009}{0.034}), and one trained four years earlier matched one trained two years earlier ($-$0.008 \ci{$-$0.029}{0.013}).
+
+\begin{table*}[t]
+\caption{Effect of Added Features, Forward Evaluation, 2017--2023}
+\label{tab:features}
+\centering
+\begin{tabular}{lccccc}
+\toprule
+Features & AUC & AUC gain & Recall, top 1\% & Median PR-AUC & Precision, top 1,000 \\
+\midrule
+Base & 0.758 & & 10.6\% & 0.0007 & 0.20\% \\
+Base + service mix & 0.783 & $+$0.024 \ci{0.013}{0.036} & 11.7\% & 0.0008 & 0.31\% \\
+Base + peer rank & 0.778 & $+$0.020 \ci{0.008}{0.031} & 10.4\% & 0.0007 & 0.36\% \\
+Base + yearly change & 0.834 & $+$0.075 \ci{0.061}{0.091} & 22.6\% & 0.0017 & 0.77\% \\
+Base + peer-relative change & 0.847 & $+$0.089 \ci{0.073}{0.105} & 23.1\% & -- & -- \\
+Base + mix, rank, and yearly change & 0.850 & $+$0.092 \ci{0.076}{0.109} & 23.7\% & 0.0021 & 0.77\% \\
+\bottomrule
+\multicolumn{6}{p{0.86\textwidth}}{\footnotesize AUC and recall come from the provider-separated models. PR-AUC and precision come from one model per year that scores all providers; they were not run for peer-relative change. A random ranking scores about 0.0001 on both.}
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{change_by_lead.pdf}
+\caption{Billing change and time to exclusion. (a) Share of providers whose payments fell by more than half from the previous year. (b) AUC with and without yearly change, 36-month window.}
+\label{fig:lead}
+\end{figure*}
+
+\subsection{Added Features}
+The two change sets give the largest single gains and double recall in the top 1\% (Table~\ref{tab:features}). PR-AUC and precision are unstable with 80 to 142 positives a year. We report the median PR-AUC because in 2021 the base model placed two excluded providers at the very top, which alone lifted that year's value to 0.0177. For yearly change, 2017 supplies 23 of the 54 hits in the seven top-1,000 lists. Filling withheld values with zero instead of leaving them missing changed AUC by $-$0.002 \ci{$-$0.008}{0.003}.
+
+\subsection{Is Billing Change an Early Warning?}
+Mostly not. Payments had fallen by more than half for 55\% of providers excluded within 12 months, 33\% at 13--24 months, and 19\% at 25--36 months, against 7\% of providers not listed (Fig.~\ref{fig:lead}a). The AUC gain shrinks in step: $+$0.105 \ci{0.072}{0.138}, $+$0.063 \ci{0.044}{0.083}, and $+$0.025 \ci{0.011}{0.040} (Fig.~\ref{fig:lead}b).
+
+Withholding the latest year's change reduces the overall gain from $+$0.075 to $+$0.012 \ci{0.002}{0.021}, and recall in the top 1\% no longer clearly improves. Hiding decreases leaves about half of the AUC gain, $+$0.040 \ci{0.028}{0.053}, but only about a fifth of the recall gain. Some earlier signal remains: for exclusions 25--36 months ahead, peer-relative change adds $+$0.033 \ci{0.017}{0.050}.
+
+One reading is that billing collapses once a case is under way, through arrest, payment suspension, or the provider winding down. Exclusion dates alone cannot confirm this.
+
+\subsection{Before, During, and After COVID-19}
+The median provider's payments fell by 14\% in 2020 and rose by 13\% in 2021. In 2014--2019 they moved by less than 3\% a year. Forward performance is lower after 2019 and does not recover in 2022--2023 (Table~\ref{tab:covid}). The general fall in billing is not the cause: peer-relative change cancels it, yet the drop in 2020--2021 remains ($-$0.067 \ci{$-$0.109}{$-$0.027}). With a 36-month window the differences are smaller, and most intervals include zero. These comparisons are exploratory and do not show that COVID-19 caused the change.
+
+\begin{table}[t]
+\caption{Change in Forward AUC Relative to 2017--2019}
+\label{tab:covid}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcc}
+\toprule
+Billing years & Base features & With yearly change \\
+\midrule
+2020--2021 & $-$0.033 \ci{$-$0.081}{0.015} & $-$0.060 \ci{$-$0.101}{$-$0.021} \\
+2022--2023 & $-$0.043 \ci{$-$0.085}{$-$0.001} & $-$0.053 \ci{$-$0.090}{$-$0.017} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion}
+\textit{Evaluation choices change the answer.} AUC is 0.914 when providers leak between folds, about 0.81 under grouped cross-validation, and 0.76--0.77 when only past information is used. The last figure is closest to real use.
+
+\textit{A strong feature can be a late feature.} Billing change, raw or relative to peers, is the best single addition by a wide margin, yet much of it describes providers who have already largely stopped billing. Studies that report a single score for temporal features may overstate their preventive value.
+
+\textit{What the scores can support.} Of about 1.1 million providers a year, about 114 are excluded in the next 24 months. The full feature set places about 24\% of them in the top 1\%. That list has about 11,000 names and about 27 later-excluded providers, or about 1 in 400. This could help to order a review queue alongside other evidence. It is far too weak for any decision about an individual provider.
+
+\textit{Limitations.} The LEIE covers only providers who were caught, excluded, and listed with an identifier, so some high-scoring negatives may be undetected cases. Exclusion is not the same as fraud, and license loss need not involve billing. The data are aggregated, and low-volume services are withheld. CMS publishes billing data well after the billing year, so real lead times are shorter than shown. Telehealth is undercounted, because only services that are virtual by code can be identified. Single years and periods have wide intervals, and many contrasts were examined. We study Part B only.
+
+\balance
+\section{Conclusion}
+With labels matched, one of the two main feature sets in a recent Medicare benchmark replicates and the other does not. When models use only past information on unseen providers, AUC is about 0.76--0.77. Billing change improves this substantially, but mostly by detecting providers whose billing has already collapsed. Provider risk models should be reported forward in time, with equal follow-up, and by time to exclusion. Code is available at \url{https://github.com/prathyusha-majety/medicare-fraud-pm}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

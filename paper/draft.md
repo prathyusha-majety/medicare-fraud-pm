@@ -57,7 +57,7 @@ Features follow Johnson and Khoshgoftaar [1]:
 - **Summary by Provider (31):** yearly totals, drug and medical subtotals, patient age, sex and dual-eligibility counts, and mean risk score.
 - **Categorical:** provider specialty, with place of service (replication) or entity type (other analyses).
 
-In the replication, rows are also split by place of service. The text of [1] does not list this, but its positive count (3,954) and lowest positive share (0.0456%) imply about 8.67 million rows. That matches our count with the split, not the 7.00 million rows without it.
+In the replication, rows are also split by place of service. The text of [1] does not list this, but it reports 8,669,497 rows. That is within 0.03% of our count with the split. Without it we get only 7,004,514 rows.
 
 The model comparison adds 25 chronic-condition percentages, giving 86 numeric features. The forward panel leaves these out because they are not available in the same form for all years.
 
@@ -254,7 +254,7 @@ Performance is lower after 2019 and does not recover in 2022–2023. The general
 
 **Evaluation choices change the answer.** The same data give an AUC of 0.914 when providers leak between folds, 0.81 under grouped cross-validation, and about 0.76–0.77 when only past information is used. The last figure is closest to real use.
 
-**A strong feature can be a late feature.** Yearly change looks like the best addition by a wide margin. Splitting results by time to exclusion shows that much of it describes providers who have already largely stopped billing. Studies that report a single score for temporal features may overstate their preventive value.
+**A strong feature can be a late feature.** Billing change, raw or relative to peers, looks like the best addition by a wide margin. Splitting results by time to exclusion shows that much of it describes providers who have already largely stopped billing. Studies that report a single score for temporal features may overstate their preventive value.
 
 **What the scores can support.** Of about 1.1 million providers a year, about 114 are excluded in the next 24 months. The full feature set places about 24% of them in the top 1%. That list has about 11,000 names and about 27 later-excluded providers, or about 1 in 400. This could help to order a review queue alongside other evidence. It is far too weak for any decision about an individual provider.
 
